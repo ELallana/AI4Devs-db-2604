@@ -1,6 +1,6 @@
 const NAME_REGEX = /^[a-zA-ZñÑáéíóúÁÉÍÓÚ ]+$/;
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-const PHONE_REGEX = /^(6|7|9)\d{8}$/;
+const PHONE_REGEX = /^[\d\s\+\-\(\)]+$/; // International phone format
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 //Length validations according to the database schema
@@ -30,7 +30,7 @@ export const validateDate = (date: string) => {
 };
 
 export const validateAddress = (address: string) => {
-    if (address && address.length > 100) {
+    if (address && address.length > 300) {
         throw new Error('Invalid address');
     }
 };
@@ -104,4 +104,88 @@ export const validateCandidateData = (data: any) => {
     if (data.cv && Object.keys(data.cv).length > 0) {
         validateCV(data.cv);
     }
+};
+
+// ============================================================================
+// NEW VALIDATORS FOR ATS FUNCTIONALITY
+// ============================================================================
+
+/**
+ * Validate interview score (must be between 0-100 or null/undefined)
+ */
+export const validateScore = (score: number | null | undefined) => {
+    if (score !== null && score !== undefined) {
+        if (typeof score !== 'number' || score < 0 || score > 100) {
+            throw new Error('Invalid score: must be between 0 and 100');
+        }
+    }
+};
+
+/**
+ * Validate salary range (min must be <= max, both must be positive)
+ */
+export const validateSalaryRange = (min?: any, max?: any) => {
+    if (min !== null && min !== undefined && max !== null && max !== undefined) {
+        const minNum = typeof min === 'number' ? min : parseFloat(min);
+        const maxNum = typeof max === 'number' ? max : parseFloat(max);
+        
+        if (isNaN(minNum) || isNaN(maxNum)) {
+            throw new Error('Invalid salary values: must be numeric');
+        }
+        
+        if (minNum < 0 || maxNum < 0) {
+            throw new Error('Invalid salary values: must be positive');
+        }
+        
+        if (minNum > maxNum) {
+            throw new Error('Invalid salary range: minimum cannot be greater than maximum');
+        }
+    }
+};
+
+/**
+ * Validate date range (start must be before end)
+ */
+export const validateDateRange = (startDate: Date | string, endDate?: Date | string | null) => {
+    if (endDate) {
+        const start = new Date(startDate);
+        const end = new Date(endDate);
+        
+        if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+            throw new Error('Invalid date format');
+        }
+        
+        if (start > end) {
+            throw new Error('Invalid date range: start date must be before end date');
+        }
+    }
+};
+
+/**
+ * Validate URL format
+ */
+export const validateUrl = (url: string | null | undefined) => {
+    if (url) {
+        try {
+            new URL(url);
+        } catch {
+            throw new Error('Invalid URL format');
+        }
+    }
+};
+
+/**
+ * Generic enum validation helper
+ */
+export const validateEnum = <T extends object>(
+    value: any, 
+    enumObject: T, 
+    fieldName: string
+): value is T[keyof T] => {
+    if (value && !Object.values(enumObject).includes(value)) {
+        throw new Error(
+            `Invalid ${fieldName}: must be one of ${Object.values(enumObject).join(', ')}`
+        );
+    }
+    return true;
 };

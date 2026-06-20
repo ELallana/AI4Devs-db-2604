@@ -7,6 +7,7 @@ export class Resume {
     candidateId: number;
     filePath: string;
     fileType: string;
+    fileSize: number;
     uploadDate: Date;
 
     constructor(data: any) {
@@ -14,6 +15,7 @@ export class Resume {
         this.candidateId = data?.candidateId;
         this.filePath = data?.filePath;
         this.fileType = data?.fileType;
+        this.fileSize = data?.fileSize || 0;
         this.uploadDate = new Date();
     }
 
@@ -32,6 +34,7 @@ export class Resume {
                 candidateId: this.candidateId,
                 filePath: this.filePath,
                 fileType: this.fileType,
+                fileSize: this.fileSize,
                 uploadDate: this.uploadDate
             },
         });

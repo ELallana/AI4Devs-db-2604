@@ -1,12 +1,39 @@
 import { Candidate } from '../../domain/models/Candidate';
-import { validateCandidateData } from '../validator';
+import { validateCandidateData, validateUrl, validateDateRange } from '../validator';
 import { Education } from '../../domain/models/Education';
 import { WorkExperience } from '../../domain/models/WorkExperience';
 import { Resume } from '../../domain/models/Resume';
+import { replaceResume } from './fileUploadService';
+import { PrismaClient } from '@prisma/client';
+
+const prisma = new PrismaClient();
 
 export const addCandidate = async (candidateData: any) => {
     try {
-        validateCandidateData(candidateData); // Validar los datos del candidato
+        // Validate base candidate data
+        validateCandidateData(candidateData);
+        
+        // Validate new optional fields
+        if (candidateData.linkedInUrl) {
+            validateUrl(candidateData.linkedInUrl);
+        }
+        if (candidateData.portfolioUrl) {
+            validateUrl(candidateData.portfolioUrl);
+        }
+
+        // Validate educations date ranges
+        if (candidateData.educations) {
+            for (const education of candidateData.educations) {
+                validateDateRange(education.startDate, education.endDate);
+            }
+        }
+
+        // Validate work experiences date ranges
+        if (candidateData.workExperiences) {
+            for (const experience of candidateData.workExperiences) {
+                validateDateRange(experience.startDate, experience.endDate);
+            }
+        }
     } catch (error: any) {
         throw new Error(error);
     }
@@ -36,12 +63,14 @@ export const addCandidate = async (candidateData: any) => {
             }
         }
 
-        // Guardar los archivos de CV
+        // Guardar los archivos de CV usando replaceResume (ensures only one resume per candidate)
         if (candidateData.cv && Object.keys(candidateData.cv).length > 0) {
-            const resumeModel = new Resume(candidateData.cv);
-            resumeModel.candidateId = candidateId;
-            await resumeModel.save();
-            candidate.resumes.push(resumeModel);
+            await replaceResume(
+                candidateId,
+                candidateData.cv.filePath,
+                candidateData.cv.fileType,
+                candidateData.cv.fileSize || 0
+            );
         }
         return savedCandidate;
     } catch (error: any) {
@@ -54,11 +83,93 @@ export const addCandidate = async (candidateData: any) => {
     }
 };
 
-export const getCandidateById = async (id: number): Promise<Candidate | null> => {
+export const getCandidateById = async (id: number, includeDeleted: boolean = false): Promise<Candidate | null> => {
     try {
-        const candidate = await Candidate.findOne(id);
-        return candidate;
+        // Use Prisma directly to support soft delete filtering
+        const candidateData = await prisma.candidate.findUnique({
+            where: { 
+                id,
+                ...(includeDeleted ? {} : { deletedAt: null })
+            }
+        });
+        
+        if (!candidateData) return null;
+        return new Candidate(candidateData);
     } catch (error: any) {
         throw new Error('Database connection error');
+    }
+};
+
+/**
+ * Soft delete a candidate (sets deletedAt timestamp)
+ */
+export const softDeleteCandidate = async (id: number): Promise<void> => {
+    try {
+        await prisma.candidate.update({
+            where: { id },
+            data: { deletedAt: new Date() }
+        });
+    } catch (error: any) {
+        if (error.code === 'P2025') {
+            throw new Error('Candidate not found');
+        }
+        throw new Error('Error soft deleting candidate');
+    }
+};
+
+/**
+ * Restore a soft-deleted candidate
+ */
+export const restoreCandidate = async (id: number): Promise<void> => {
+    try {
+        await prisma.candidate.update({
+            where: { id },
+            data: { deletedAt: null }
+        });
+    } catch (error: any) {
+        if (error.code === 'P2025') {
+            throw new Error('Candidate not found');
+        }
+        throw new Error('Error restoring candidate');
+    }
+};
+
+/**
+ * Get candidate with all related data including applications
+ */
+export const getCandidateWithApplications = async (id: number) => {
+    try {
+        const candidate = await prisma.candidate.findUnique({
+            where: { id, deletedAt: null },
+            include: {
+                applications: {
+                    where: { deletedAt: null },
+                    include: {
+                        position: {
+                            include: {
+                                company: true
+                            }
+                        },
+                        interviews: {
+                            where: { deletedAt: null },
+                            include: {
+                                interviewStep: {
+                                    include: {
+                                        interviewType: true
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    orderBy: { applicationDate: 'desc' }
+                },
+                educations: true,
+                workExperiences: true,
+                resumes: true
+            }
+        });
+        return candidate;
+    } catch (error: any) {
+        throw new Error('Error fetching candidate with applications');
     }
 };
