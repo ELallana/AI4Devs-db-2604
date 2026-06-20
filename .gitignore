@@ -27,3 +27,4 @@ yarn-error.log*
 
 # .env
 /backend/.env
+/opencode.json
